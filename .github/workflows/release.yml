@@ -36,7 +36,6 @@ jobs:
     outputs:
       published: ${{ steps.semantic.outputs.new_release_published }}
       tag: ${{ steps.semantic.outputs.new_release_git_tag }}
-      notes: ${{ steps.semantic.outputs.new_release_notes }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -92,15 +91,10 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-    uses: alandtse/nexus-workflows/.github/workflows/release-nexus.yml@v1.7.0
+    uses: ./.github/workflows/nexus-upload.yaml
     with:
       tag: ${{ needs.semantic-release.outputs.tag }}
       # Report only until repository variable NEXUS_AUTO_UPLOAD is set to 'true'.
       dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'true' && 'false' || 'true' }}
-      changelog: ${{ needs.semantic-release.outputs.notes }}
-      nexus_game_id: skyrimspecialedition
-      nexus_mod_id: "120506"
-      mod_filename: DragonWarNG
-      file_description: Dragon War SKSE plugin for SE, AE and VR.
     secrets:
       UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}

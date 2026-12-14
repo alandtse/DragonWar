@@ -11,20 +11,92 @@ on:
         type: choice
         default: "true"
         options: ["true", "false"]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      dry_run:
+        required: false
+        type: string
+        default: "true"
+    secrets:
+      UNEX_APIKEY:
+        required: false
 
 permissions:
   contents: read
 
+env:
+  NEXUS_MOD_ID: "120506"
+
 jobs:
-  nexus:
+  prepare:
+    name: Resolve release
     if: github.repository == 'alandtse/DragonWar'
-    uses: alandtse/nexus-workflows/.github/workflows/release-nexus.yml@v1.7.0
+    runs-on: ubuntu-latest
+    outputs:
+      mod_id: ${{ env.NEXUS_MOD_ID }}
+      version: ${{ steps.release.outputs.version }}
+      notes: ${{ steps.release.outputs.notes }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" == *-* ]]; then
+            echo "::error::'$TAG' is a pre-release tag; only stable releases go to Nexus." >&2
+            exit 1
+          fi
+          release=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,body)
+          if [ "$(jq -r .isDraft <<< "$release")" != "false" ]; then
+            echo "::error::Release '$TAG' is not published." >&2
+            exit 1
+          fi
+          delimiter="EOF_$(openssl rand -hex 8)"
+          {
+            echo "version=${TAG#v}"
+            echo "notes<<$delimiter"
+            jq -r .body <<< "$release"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  upload:
+    name: Upload file
+    needs: prepare
+    uses: alandtse/nexus-workflows/.github/workflows/upload-nexus-official.yml@v1.7.0
     with:
-      tag: ${{ inputs.tag }}
-      dry_run: ${{ inputs.dry_run }}
+      # The "Dragon War NG Dll" file on the mod page; every version goes into it.
+      file_group_id: "3187519"
+      display_name: Dragon War NG Dll
+      description: Needs Dragon War and its requirements; overwrite its DLL. The PDB is for crash debugging and can be deleted.
+      version: ${{ needs.prepare.outputs.version }}
+      tag_name: ${{ inputs.tag }}
+      artifact_pattern: "DragonWarNG_*.7z"
+      update_mod_version: true
+      primary_mod_manager_download: true
+      check_existing: true
+      nexus_mod_id: ${{ needs.prepare.outputs.mod_id }}
+      dry_run: ${{ inputs.dry_run != 'false' }}
+    secrets:
+      UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}
+
+  # The official upload API has no changelog field. check_existing makes this skip the file
+  # that was just uploaded and post only the changelog.
+  changelog:
+    name: Post changelog
+    needs: [prepare, upload]
+    if: inputs.dry_run == 'false'
+    uses: alandtse/nexus-workflows/.github/workflows/upload-nexus.yml@v1.7.0
+    with:
       nexus_game_id: skyrimspecialedition
-      nexus_mod_id: "120506"
-      mod_filename: DragonWarNG
-      file_description: Dragon War SKSE plugin for SE, AE and VR.
+      nexus_mod_id: ${{ needs.prepare.outputs.mod_id }}
+      tag_name: ${{ inputs.tag }}
+      mod_version: ${{ needs.prepare.outputs.version }}
+      mod_filename: Dragon War NG Dll
+      changelog: ${{ needs.prepare.outputs.notes }}
+      check_existing: true
     secrets:
       UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}
