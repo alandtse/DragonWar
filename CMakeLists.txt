@@ -1,141 +1,70 @@
 cmake_minimum_required(VERSION 3.28)
-message("Using toolchain file ${CMAKE_TOOLCHAIN_FILE}.")
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL" CACHE STRING "")
+# Release builds need line info in the PDB for crash logs.
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT ProgramDatabase)
+
+set(ENABLE_SKYRIM_SE ON CACHE BOOL "Build for Skyrim SE" FORCE)
+set(ENABLE_SKYRIM_AE ON CACHE BOOL "Build for Skyrim AE" FORCE)
+set(ENABLE_SKYRIM_VR ON CACHE BOOL "Build for Skyrim VR" FORCE)
+set(SKSE_SUPPORT_XBYAK ON CACHE BOOL "Enable Xbyak trampoline support" FORCE)
+set(BUILD_TESTS OFF CACHE BOOL "Build CommonLibSSE tests" FORCE)
+
+# semantic-release matches this exact line; renaming it breaks releases.
+set(VERSION 1.0.1)
 
 project(
   DragonWar
-  VERSION 1.0.1
+  VERSION ${VERSION}
+  DESCRIPTION "DLL for Dragon War - A Dragon Overhaul"
   LANGUAGES CXX
 )
-
-# Enable for 1130 changes
-set(ENABLE_SKYRIMAE1130 ON)
+set(PROJECT_FRIENDLY_NAME "Dragon War")
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_DEBUG OFF)
-set(CMAKE_OPTIMIZE_DEPENDENCIES ON)
-set(SKSE_SUPPORT_XBYAK ON)
 
-include(GNUInstallDirs)
+set(COMMONLIB_PATH "${CMAKE_CURRENT_SOURCE_DIR}/extern/CommonLibVR")
+if(NOT EXISTS "${COMMONLIB_PATH}/include/RE/Skyrim.h")
+  message(FATAL_ERROR "CommonLibVR is missing. Run: git submodule update --init --recursive")
+endif()
 
-configure_file(
-  ${CMAKE_CURRENT_SOURCE_DIR}/cmake/Version.h.in
-  ${CMAKE_CURRENT_BINARY_DIR}/include/Version.h
-  @ONLY
-)
+find_path(SIMPLEINI_INCLUDE_DIRS "SimpleIni.h" REQUIRED)
+find_path(CLIBUTIL_INCLUDE_DIRS "ClibUtil/rng.hpp" REQUIRED)
 
-configure_file(
-  ${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.rc.in
-  ${CMAKE_CURRENT_BINARY_DIR}/version.rc
-  @ONLY
-)
+add_subdirectory("${COMMONLIB_PATH}" CommonLibSSE EXCLUDE_FROM_ALL)
+include("${COMMONLIB_PATH}/cmake/CommonLibSSE.cmake")
 
-set(PUBLIC_HEADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include/${PROJECT_NAME})
+configure_file(cmake/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
 
-# Add headers
-file(
-  GLOB_RECURSE
-  headers
-  ${CMAKE_CURRENT_SOURCE_DIR}/include/*.h
-  ${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp
-  ${CMAKE_CURRENT_BINARY_DIR}/include/Version.h
-)
-list(REMOVE_ITEM headers ${CMAKE_CURRENT_SOURCE_DIR}/include/PCH.h)
+file(GLOB_RECURSE headers CONFIGURE_DEPENDS include/*.h)
+file(GLOB_RECURSE sources CONFIGURE_DEPENDS src/*.cpp)
 
-# Add sources
-file(
-  GLOB_RECURSE
-  sources
-  ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cc
-  ${CMAKE_CURRENT_BINARY_DIR}/version.rc
-  ${CMAKE_CURRENT_BINARY_DIR}/include/Version.h
-)
-
-source_group(
-  TREE ${CMAKE_CURRENT_SOURCE_DIR}
-  FILES ${headers} ${sources}
-)
-
-set(BUILD_TESTS OFF)
-add_subdirectory(extern/CommonLibSSE-NG)
-include(extern/CommonLibSSE-NG/cmake/CommonLibSSE.cmake)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${headers} ${sources})
 
 add_commonlibsse_plugin(
   ${PROJECT_NAME}
-  AUTHOR colinswrath
-  SOURCES ${headers} ${sources}
+  AUTHOR "colinswrath and ThirdEyeSqueegee"
+  USE_ADDRESS_LIBRARY
+  SOURCES ${headers} ${sources} "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
 )
 
-add_library(${PROJECT_NAME}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
+target_compile_definitions(${PROJECT_NAME} PRIVATE _UNICODE UNICODE NOMINMAX)
 
-find_path(SIMPLEINI_INCLUDE_DIRS "SimpleIni.h")
-
-set(SOURCES ${headers} ${sources})
-
-# target_link_libraries(
-# ${PROJECT_NAME}
-# PRIVATE
-# SomeLibrary::SomeLibrary
-# )
 target_include_directories(
   ${PROJECT_NAME}
   PRIVATE
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/src>
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-  $<INSTALL_INTERFACE:src>
-  ${SIMPLEINI_INCLUDE_DIRS}
-  PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${SIMPLEINI_INCLUDE_DIRS}"
+  "${CLIBUTIL_INCLUDE_DIRS}"
 )
 
-target_precompile_headers(
+target_precompile_headers(${PROJECT_NAME} PRIVATE include/PCH.h)
+
+target_compile_options(${PROJECT_NAME} PRIVATE /EHsc /MP /W4 /utf-8 /permissive- /Zc:preprocessor)
+target_link_options(
   ${PROJECT_NAME}
   PRIVATE
-  include/PCH.h
-  ${SIMPLEINI_INCLUDE_DIRS}/SimpleIni.h
-)
-
-install(
-  DIRECTORY ${PUBLIC_HEADER_DIR}
-  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
-)
-
-install(
-  TARGETS ${PROJECT_NAME}
-  DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
-
-if(CMAKE_BUILD_TYPE STREQUAL Debug)
-  set(BUILD_NAME Debug)
-else()
-  set(BUILD_NAME Release)
-endif()
-
-if(ENABLE_SKYRIMAE1130)
-  message("\tBuilding 1130")
-  set(BUILD_NAME ${BUILD_NAME}1130)
-endif()
-
-add_custom_command(
-  TARGET ${PROJECT_NAME}
-  POST_BUILD
-  COMMAND
-  ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_SOURCE_DIR}/contrib/Plugin${BUILD_NAME}/skse/plugins
-  COMMAND
-  ${CMAKE_COMMAND} -E copy $<TARGET_FILE:${PROJECT_NAME}> ${CMAKE_CURRENT_SOURCE_DIR}/contrib/Plugin${BUILD_NAME}/skse/plugins
-  COMMAND
-  ${CMAKE_COMMAND} -E copy $<TARGET_PDB_FILE:${PROJECT_NAME}> ${CMAKE_CURRENT_SOURCE_DIR}/contrib/Plugin${BUILD_NAME}/skse/plugins
-  COMMAND
-  ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/contrib/Config/${PROJECT_NAME}.ini ${CMAKE_CURRENT_SOURCE_DIR}/contrib/Plugin${BUILD_NAME}/skse/plugins
-)
-
-file(GLOB_RECURSE OUTPUT_DLLS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/**/*.dll)
-file(GLOB_RECURSE OUTPUT_PDBS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/**/*.pdb)
-
-set_property(
-  TARGET ${PROJECT_NAME}
-  APPEND PROPERTY ADDITIONAL_CLEAN_FILES ${OUTPUT_DLLS} ${OUTPUT_PDBS}
+  /DEBUG:FULL
+  "$<$<CONFIG:Release>:/INCREMENTAL:NO;/OPT:REF;/OPT:ICF>"
 )

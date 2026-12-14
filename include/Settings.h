@@ -55,7 +55,8 @@ public:
         DebugLogs           = ini.GetBoolValue("", "bDebugLogs", false);
         logger::info("\tDebug log: {}", DebugLogs);
         if (DebugLogs) {
-            spdlog::get("Global")->set_level(spdlog::level::level_enum::debug);
+            spdlog::set_level(spdlog::level::debug);
+            spdlog::flush_on(spdlog::level::debug);
             logger::debug("Debug logging enabled");
         }
 

@@ -5,19 +5,12 @@ DLL for Dragon War - A Dragon Overhaul
 - [Nexus](https://www.nexusmods.com/skyrimspecialedition/mods/51310)
 - [NG DLL](https://www.nexusmods.com/skyrimspecialedition/mods/120506/)
 
-## Requirements
+## Build Requirements
 
-- Any terminal of your choice (e.g., PowerShell)
-- [Visual Studio Community 2022](https://visualstudio.microsoft.com/)
-  - Desktop development with C++
-- [CMake](https://cmake.org/)
-  - Edit the `PATH` environment variable and add the cmake.exe install path as a new value
-  - Instructions for finding and editing the `PATH` environment variable can be found [here](https://www.java.com/en/download/help/path.html)
+- [Visual Studio 2026](https://visualstudio.microsoft.com/) with "Desktop development with C++"
+- [CMake](https://cmake.org/) 4.2 or newer
 - [Git](https://git-scm.com/downloads)
-  - Edit the `PATH` environment variable and add the Git.exe install path as a new value
-- [Vcpkg](https://github.com/microsoft/vcpkg)
-  - Install vcpkg using the directions in vcpkg's [Quick Start Guide](https://github.com/microsoft/vcpkg#quick-start-windows)
-  - After install, add a new environment variable named `VCPKG_ROOT` with the value as the path to the folder containing vcpkg
+- [vcpkg](https://github.com/microsoft/vcpkg), with `VCPKG_ROOT` set to its folder
 
 ## User Requirements
 
@@ -26,22 +19,24 @@ DLL for Dragon War - A Dragon Overhaul
 - [VR Address Library for SKSEVR](https://www.nexusmods.com/skyrimspecialedition/mods/58101)
   - Needed for VR
 
-## Register Visual Studio as a Generator
-
-- Open `x64 Native Tools Command Prompt`
-- Run `cmake`
-- Close the cmd window
-
 ## Clone and Build
 
-Open terminal (e.g., PowerShell) and run the following commands:
-
 ```
-git clone https://github.com/colinswrath/DragonWar.git --recursive
+git clone --recursive https://github.com/alandtse/DragonWar.git
 cd DragonWar
-git submodule update --init --recursive
-cmake --preset build-release-msvc
+cmake --preset vs2026-windows-vcpkg
+cmake --build --preset release
 ```
+
+The DLL is written to `build/Release`.
+
+## Releases
+
+Merges to `main` are released automatically from their
+[Conventional Commit](https://www.conventionalcommits.org/) messages: `fix:` is a patch,
+`feat:` a minor and a breaking change a major release. The release carries the packaged
+plugin. It is also uploaded to Nexus when the repository variable `NEXUS_AUTO_UPLOAD` is
+`true` and the `UNEX_APIKEY` secret is set; otherwise that step only reports what it would do.
 
 ## License
 

@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debounce:
+    name: Debounce merges
+    runs-on: ubuntu-latest
+    if: >-
+      github.repository == 'alandtse/DragonWar' &&
+      (github.event_name != 'push' ||
+       !contains(github.event.head_commit.message, '[skip ci]'))
+    concurrency:
+      group: semantic-release-debounce
+      cancel-in-progress: true
+    steps:
+      - name: Wait for the merge burst to settle
+        if: github.event_name == 'push'
+        run: sleep 300
+
+  semantic-release:
+    name: Semantic Release
+    needs: debounce
+    runs-on: ubuntu-latest
+    concurrency:
+      group: semantic-release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.semantic.outputs.new_release_published }}
+      tag: ${{ steps.semantic.outputs.new_release_git_tag }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Semantic Release
+        id: semantic
+        uses: cycjimmy/semantic-release-action@v6
+        with:
+          semantic_version: 24.2.6
+          extra_plugins: |
+            @semantic-release/changelog
+            @semantic-release/git
+            @google/semantic-release-replace-plugin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    name: Build release package
+    needs: semantic-release
+    if: needs.semantic-release.outputs.published == 'true'
+    uses: ./.github/workflows/build-reusable.yml
+    with:
+      ref: ${{ needs.semantic-release.outputs.tag }}
+
+  publish:
+    name: Attach package to release
+    needs: [semantic-release, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: dist
+
+      - name: Upload to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.semantic-release.outputs.tag }}
+        run: gh release upload "$TAG" dist/*.7z --clobber --repo "$GITHUB_REPOSITORY"
+
+  nexus:
+    name: Nexus upload
+    needs: [semantic-release, publish]
+    concurrency:
+      group: nexus-upload-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nexus-upload.yaml
+    with:
+      tag: ${{ needs.semantic-release.outputs.tag }}
+      # Report only until repository variable NEXUS_AUTO_UPLOAD is set to 'true'.
+      dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'true' && 'false' || 'true' }}
+    secrets:
+      UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}

@@ -143,30 +143,17 @@
 #include <REL/Relocation.h>
 #include <SKSE/SKSE.h>
 
-#include <ShlObj_core.h>
-#include <Psapi.h>
-#include <Windows.h>
 // clang-format on
 
-#include <spdlog/sinks/basic_file_sink.h>
-#include <spdlog/sinks/msvc_sink.h>
-
 // ClibUtil
-#include <CLibUtil/distribution.hpp>
-#include <CLibUtil/numeric.hpp>
-#include <CLibUtil/rng.hpp>
-#include <CLibUtil/string.hpp>
-#include <ClibUtil/simpleINI.hpp>
-#include <ClibUtil/singleton.hpp>
+#include <ClibUtil/rng.hpp>
 
-#include <ClibUtil/editorID.hpp>
+#include <SimpleIni.h>
 
 //Xbyak
 #include <xbyak/xbyak.h>
 
 #define DLLEXPORT __declspec(dllexport)
-
-#include "Version.h"
 
 using namespace std::literals;
 using namespace REL::literals;
@@ -264,7 +251,7 @@ public:
             return;
         }
         const auto plugin{ SKSE::PluginDeclaration::GetSingleton() };
-        SKSE::stl::report_and_fail(fmt::format("{}: Failed to register {} handler", plugin->GetName(), name));
+        SKSE::stl::report_and_fail(std::format("{}: Failed to register {} handler", plugin->GetName(), name));
     }
 };
 
