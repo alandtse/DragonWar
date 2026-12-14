@@ -27,7 +27,7 @@ namespace Hooks
 
             if (result && a_this->IsValid()) {
                 const auto attacker = a_controller->handleCount ? a_controller->cachedAttacker : a_controller->attackerHandle.get();
-                if (attacker && !attacker->IsPlayer() && attacker->HasKeywordString("ActorTypeDragon"sv)) {
+                if (attacker && !attacker->IsPlayer() && attacker->HasKeywordByEditorID("ActorTypeDragon"sv)) {
                     logger::debug("-----------------------");
                     logger::debug("Check equip {}", attacker->GetName());
                     auto shout = a_this->item->As<RE::TESShout>();
@@ -56,13 +56,36 @@ namespace Hooks
         static void Install()
         {
             logger::info("Installing Actor update");
-            REL::Relocation<std::uintptr_t> actorUpdate{ REL::RelocationID(36357, 37348), REL::Relocate(0x6D3, 0x674) };
+            const auto site = FindUpdateCallSite();
+            if (!site) {
+                logger::error("Actor update call not found on this game version; combat target tracking is disabled");
+                return;
+            }
 
             auto& trampoline = SKSE::GetTrampoline();
-            _Update          = trampoline.write_call<5>(actorUpdate.address(), Update);
+            _Update          = trampoline.write_call<5>(site, Update);
             logger::info("Hook installed");
         }
 
+    private:
+        // The call moved within Actor::Update on 1.7, so accept only an offset that still calls
+        // the expected function instead of patching whatever instruction is there.
+        static std::uintptr_t FindUpdateCallSite()
+        {
+            const auto actorUpdate = REL::RelocationID(36357, 37348).address();
+            const auto callee = REL::RelocationID(36452, 37448).address();
+
+            for (const auto offset : { REL::Relocate(0x6D3, 0x674), REL::Relocate(0x6D3, 0x683) }) {
+                const auto site = actorUpdate + offset;
+                if (*reinterpret_cast<const std::uint8_t*>(site) == 0xE8 &&
+                    site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1) == callee) {
+                    return site;
+                }
+            }
+            return 0;
+        }
+
+    public:
         static std::string intToHexString(int value)
         {
             std::stringstream stream;
@@ -73,7 +96,7 @@ namespace Hooks
     private:
         static void Update(RE::Actor* a_actor, float a_zPos, RE::TESObjectCELL* a_cell)
         {
-            if (a_actor && !a_actor->IsPlayer() && a_actor->HasKeywordString("ActorTypeDragon"sv)) {
+            if (a_actor && !a_actor->IsPlayer() && a_actor->HasKeywordByEditorID("ActorTypeDragon"sv)) {
                 logger::debug("-----------------------");
                 logger::debug("Actor update {}", a_actor->GetName());
 

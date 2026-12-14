@@ -1,22 +1,16 @@
 {
-  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
   "name": "dragon-war",
-  "version-semver": "1.5.0",
+  "version-string": "1.0.1",
+  "license": "GPL-3.0-or-later",
+  "builtin-baseline": "00c5775211f45cd08b37fce0484b4cb940e422ab",
   "dependencies": [
+    "clib-util",
+    "directxmath",
     "directxtk",
-    "fmt",
-    "spdlog",
     "rapidcsv",
     "simpleini",
-    "xbyak",
-    "clib-util"
-  ],
-  "license": "GPL-3.0-or-later",
-  "vcpkg-configuration": {
-    "default-registry": {
-      "kind": "git",
-      "repository": "https://github.com/microsoft/vcpkg",
-      "baseline": "095ee06e7f60dceef7d713e3f8b1c2eb10d650d7"
-    }
-  }
+    { "name": "spdlog", "default-features": false, "features": ["wchar"] },
+    "xbyak"
+  ]
 }

@@ -20,8 +20,8 @@ namespace Events
             return RE::BSEventNotifyControl::kContinue;
 
         if (const auto actor = a_event->actor->As<RE::Actor>()) {
-            if (actor->HasKeywordString("ActorTypeDragon"sv)) {
-                if (!actor->HasKeywordString("DW_ActorTypeDragonCSExclude"sv)) {
+            if (actor->HasKeywordByEditorID("ActorTypeDragon"sv)) {
+                if (!actor->HasKeywordByEditorID("DW_ActorTypeDragonCSExclude"sv)) {
                     if (a_event->targetActor && a_event->targetActor->IsPlayerRef()) {
                         SetRandomCombatStyles(actor);       
                     }
