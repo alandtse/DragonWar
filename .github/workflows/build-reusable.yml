@@ -1,0 +1,84 @@
+name: Build (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to build. Empty = the triggering commit."
+        type: string
+        default: ""
+    outputs:
+      artifact-name:
+        description: "Artifact name the package was uploaded under."
+        value: ${{ jobs.build.outputs.artifact-name }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on Windows
+    # windows-2025 ships Visual Studio 2026, matching the preset's generator and toolset.
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/b/vcpkg-binary-cache,readwrite"
+    outputs:
+      artifact-name: ${{ steps.package.outputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          submodules: recursive
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Read the vcpkg baseline
+        id: baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          "baseline=$baseline" >> $env:GITHUB_OUTPUT
+
+      - uses: lukka/get-cmake@591817e96fcad43505fb4eae36172462abb3a42e # v4.3.3
+
+      - name: Set up vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: "${{ github.workspace }}/b/vcpkg"
+          vcpkgGitCommitId: ${{ steps.baseline.outputs.baseline }}
+          vcpkgJsonGlob: "vcpkg.json"
+
+      - name: Cache vcpkg binary packages
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force b/vcpkg-binary-cache | Out-Null
+
+      - uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/b/vcpkg-binary-cache
+          key: vcpkg-bin-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
+          restore-keys: |
+            vcpkg-bin-${{ runner.os }}-
+
+      - name: Configure
+        run: cmake --preset vs2026-windows-vcpkg
+
+      - name: Build
+        run: cmake --build --preset release
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          if ((Get-Content CMakeLists.txt -Raw) -notmatch 'set\(VERSION\s+(\d+\.\d+\.\d+)') {
+            throw "VERSION not found in CMakeLists.txt"
+          }
+          $name = "DragonWarNG_$($matches[1])"
+          Copy-Item build/Release/DragonWar.dll, build/Release/DragonWar.pdb package/SKSE/Plugins/
+          7z a "$name.7z" ./package/SKSE
+          "artifact-name=$name" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ steps.package.outputs.artifact-name }}
+          path: ${{ steps.package.outputs.artifact-name }}.7z
+          if-no-files-found: error
