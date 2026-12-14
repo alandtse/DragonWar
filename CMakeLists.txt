@@ -11,7 +11,7 @@ set(SKSE_SUPPORT_XBYAK ON CACHE BOOL "Enable Xbyak trampoline support" FORCE)
 set(BUILD_TESTS OFF CACHE BOOL "Build CommonLibSSE tests" FORCE)
 
 # semantic-release matches this exact line; renaming it breaks releases.
-set(VERSION 1.0.1)
+set(VERSION 1.1.0)
 
 project(
   DragonWar
