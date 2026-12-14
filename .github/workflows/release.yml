@@ -94,7 +94,7 @@ jobs:
     uses: ./.github/workflows/nexus-upload.yaml
     with:
       tag: ${{ needs.semantic-release.outputs.tag }}
-      # Report only until repository variable NEXUS_AUTO_UPLOAD is set to 'true'.
-      dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'true' && 'false' || 'true' }}
+      # Uploads unless repository variable NEXUS_AUTO_UPLOAD is 'false'.
+      dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'false' && 'true' || 'false' }}
     secrets:
       UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}
