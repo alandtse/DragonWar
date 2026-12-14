@@ -35,8 +35,8 @@ The DLL is written to `build/Release`.
 Merges to `main` are released automatically from their
 [Conventional Commit](https://www.conventionalcommits.org/) messages: `fix:` is a patch,
 `feat:` a minor and a breaking change a major release. The release carries the packaged
-plugin. It is also uploaded to Nexus when the repository variable `NEXUS_AUTO_UPLOAD` is
-`true` and the `UNEX_APIKEY` secret is set; otherwise that step only reports what it would do.
+plugin. It is also uploaded to Nexus, which needs the `UNEX_APIKEY` secret. Set the repository
+variable `NEXUS_AUTO_UPLOAD` to `false` to only report what would be uploaded.
 
 ## License
 
