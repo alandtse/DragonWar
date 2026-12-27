@@ -26,7 +26,8 @@ namespace Hooks
 
 
             if (result && a_this->IsValid()) {
-                const auto attacker = a_controller->handleCount ? a_controller->cachedAttacker : a_controller->attackerHandle.get();
+                const auto& runtimeData = a_controller->GetRuntimeData();
+                const auto attacker = runtimeData.handleCount ? runtimeData.cachedAttacker : a_controller->attackerHandle.get();
                 if (attacker && !attacker->IsPlayer() && attacker->HasKeywordByEditorID("ActorTypeDragon"sv)) {
                     logger::debug("-----------------------");
                     logger::debug("Check equip {}", attacker->GetName());
