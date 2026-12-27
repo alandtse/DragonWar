@@ -26,7 +26,8 @@ namespace Hooks
 
 
             if (result && a_this->IsValid()) {
-                const auto attacker = a_controller->handleCount ? a_controller->cachedAttacker : a_controller->attackerHandle.get();
+                const auto& runtimeData = a_controller->GetRuntimeData();
+                const auto attacker = runtimeData.handleCount ? runtimeData.cachedAttacker : a_controller->attackerHandle.get();
                 if (attacker && !attacker->IsPlayer() && attacker->HasKeywordByEditorID("ActorTypeDragon"sv)) {
                     logger::debug("-----------------------");
                     logger::debug("Check equip {}", attacker->GetName());
@@ -68,21 +69,22 @@ namespace Hooks
         }
 
     private:
-        // The call moved within Actor::Update on 1.7, so accept only an offset that still calls
-        // the expected function instead of patching whatever instruction is there.
+        // The call moved within Actor::Update on 1.7, and a target outside the game image means
+        // another plugin hooked it first; anything else is left unpatched.
         static std::uintptr_t FindUpdateCallSite()
         {
             const auto actorUpdate = REL::RelocationID(36357, 37348).address();
             const auto callee = REL::RelocationID(36452, 37448).address();
+            const auto text = REL::Module::get().segment(REL::Segment::textx);
+            const bool is17 = REL::Module::get().version() >= SKSE::RUNTIME_SSE_1_7_99;
+            const auto site = actorUpdate + (is17 ? REL::Relocate(0x6D3, 0x683) : REL::Relocate(0x6D3, 0x674));
 
-            for (const auto offset : { REL::Relocate(0x6D3, 0x674), REL::Relocate(0x6D3, 0x683) }) {
-                const auto site = actorUpdate + offset;
-                if (*reinterpret_cast<const std::uint8_t*>(site) == 0xE8 &&
-                    site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1) == callee) {
-                    return site;
-                }
+            if (*reinterpret_cast<const std::uint8_t*>(site) != 0xE8) {
+                return 0;
             }
-            return 0;
+            const auto target = site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1);
+            const bool hookedElsewhere = target < text.address() || target >= text.address() + text.size();
+            return target == callee || hookedElsewhere ? site : 0;
         }
 
     public:
@@ -94,7 +96,7 @@ namespace Hooks
         }
 
     private:
-        static void Update(RE::Actor* a_actor, float a_zPos, RE::TESObjectCELL* a_cell)
+        static float Update(RE::Actor* a_actor, float a_zPos, RE::TESObjectCELL* a_cell)
         {
             if (a_actor && !a_actor->IsPlayer() && a_actor->HasKeywordByEditorID("ActorTypeDragon"sv)) {
                 logger::debug("-----------------------");
@@ -171,7 +173,6 @@ namespace Hooks
         CheckShouldEquip<RE::CombatMagicCasterInvisibility>::Install(RE::VTABLE_CombatInventoryItemMagicT_CombatInventoryItemShout_CombatMagicCasterInvisibility_[0]);
         CheckShouldEquip<RE::CombatMagicCasterLight>::Install(RE::VTABLE_CombatInventoryItemMagicT_CombatInventoryItemShout_CombatMagicCasterLight_[0]);
         CheckShouldEquip<RE::CombatMagicCasterParalyze>::Install(RE::VTABLE_CombatInventoryItemMagicT_CombatInventoryItemShout_CombatMagicCasterParalyze_[0]);
-        CheckShouldEquip<RE::CombatMagicCasterWard>::Install(RE::VTABLE_CombatInventoryItemMagicT_CombatInventoryItemShout_CombatMagicCasterWard_[0]);
 
         logger::info("\t\tInstalled magic caster vtable hooks"sv);
 
