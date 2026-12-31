@@ -74,7 +74,8 @@ jobs:
           }
           $name = "DragonWarNG_$($matches[1])"
           Copy-Item build/Release/DragonWar.dll, build/Release/DragonWar.pdb package/SKSE/Plugins/
-          7z a "$name.7z" ./package/SKSE
+          Copy-Item -Recurse -Force build/Docs package/
+          7z a "$name.7z" ./package/SKSE ./package/Docs
           "artifact-name=$name" >> $env:GITHUB_OUTPUT
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
